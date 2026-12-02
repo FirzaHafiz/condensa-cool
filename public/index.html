@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#147d70">
+  <meta name="description" content="Condensa-Cool: pemantauan suhu, kelembapan, air kondensat, dan operasi pompa ESP32.">
+  <title>Condensa-Cool · Monitoring</title>
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <a href="#main" class="skip-link">Lewati navigasi</a>
+  <aside class="sidebar">
+    <a class="brand" href="#ringkasan" aria-label="Condensa-Cool beranda"><span class="brand-mark" data-icon="drop"></span><span>condensa<span class="brand-soft">cool</span><small>SMART WATER REUSE</small></span></a>
+    <div class="nav-label">WORKSPACE</div>
+    <nav aria-label="Navigasi utama">
+      <a href="#ringkasan" class="nav-link active" data-route="ringkasan"><span data-icon="grid"></span><span>Ringkasan</span></a>
+      <a href="#riwayat" class="nav-link" data-route="riwayat"><span data-icon="history"></span><span>Riwayat data</span></a>
+      <a href="#sensor" class="nav-link" data-route="sensor"><span data-icon="activity"></span><span>Status sensor</span><span id="nav-alert" class="nav-count" hidden></span></a>
+      <a href="#pengaturan" class="nav-link" data-route="pengaturan"><span data-icon="settings"></span><span>Pengaturan</span></a>
+    </nav>
+    <div class="project-note"><span data-icon="leaf"></span><strong>Setiap tetes,<br>punya manfaat.</strong><p>Pantau pemanfaatan air kondensat AC untuk pendinginan dinding.</p><span class="project-tag">CONDENSA-COOL / ESP32</span></div>
+    <div class="sidebar-bottom"><span class="device-avatar" data-icon="chip"></span><div><strong id="sidebar-device">Condensa-Cool CC-01</strong><small id="sidebar-state">Menunggu koneksi</small></div></div>
+  </aside>
+  <div class="shell">
+    <header class="topbar"><div class="breadcrumb">Workspace <span>/</span> <strong id="breadcrumb-page">Ringkasan</strong></div><div class="header-actions"><span id="top-date" class="top-date"></span><button id="session-button" class="icon-button" aria-label="Masuk ke dashboard" title="Masuk ke dashboard"><span data-icon="user"></span></button></div></header>
+    <main id="main" tabindex="-1">
+      <div class="page-top">
+        <div><p class="eyebrow">CONDENSA-COOL MONITOR</p><h1 id="page-title">Ringkasan sistem</h1><p id="page-description" class="page-description">Kondisi alat, jelas dalam satu pandangan.</p></div>
+        <div class="page-actions"><span id="source-tag" class="source-tag"><span data-icon="chip"></span>Data perangkat</span><button id="refresh" class="button secondary" aria-label="Perbarui data" title="Perbarui data"><span data-icon="refresh"></span><span>Perbarui</span></button></div>
+      </div>
+      <div id="source-banner" class="banner" role="status"><span data-icon="info"></span><div><strong id="banner-title">Menyiapkan dashboard…</strong><p id="banner-description">Memeriksa koneksi perangkat.</p></div><button id="banner-action" class="button secondary">Pengaturan</button></div>
+
+      <section data-page="ringkasan" id="overview-page" aria-label="Ringkasan">
+        <div class="overview-status"><span id="system-indicator" class="status-indicator"></span><strong id="system-label">Menunggu pembacaan</strong><span class="status-separator"></span><span id="device-label">Condensa-Cool CC-01</span><span id="last-updated" class="last-updated">Belum ada data</span></div>
+        <div class="metric-grid">
+          <article class="metric-card" data-metric="wall_C"><div class="metric-header"><span>Suhu dinding</span><span class="metric-icon orange" data-icon="thermometer"></span></div><div class="metric-reading"><strong id="wall_C">—</strong><span>°C</span></div><div id="wall_C_status" class="metric-status">Menunggu pembacaan</div></article>
+          <article class="metric-card" data-metric="air_C"><div class="metric-header"><span>Suhu udara</span><span class="metric-icon blue" data-icon="sun"></span></div><div class="metric-reading"><strong id="air_C">—</strong><span>°C</span></div><div id="air_C_status" class="metric-status">Menunggu pembacaan</div></article>
+          <article class="metric-card" data-metric="humidity_pct"><div class="metric-header"><span>Kelembapan</span><span class="metric-icon purple" data-icon="humidity"></span></div><div class="metric-reading"><strong id="humidity_pct">—</strong><span>% RH</span></div><div id="humidity_pct_status" class="metric-status">Menunggu pembacaan</div></article>
+          <article class="metric-card" data-metric="level_pct"><div class="metric-header"><span>Air tangki</span><span class="metric-icon teal" data-icon="tank"></span></div><div class="metric-reading"><strong id="level_pct">—</strong><span>%</span></div><div class="level-track"><span id="tank-fill"></span></div><div id="level_pct_status" class="metric-status">Menunggu pembacaan</div></article>
+        </div>
+        <div class="primary-grid">
+          <article class="panel trend-panel">
+            <div class="panel-header"><div><h2>Tren pembacaan</h2><p id="chart-subtitle">Suhu dinding</p></div><label class="select-label"><span class="sr-only">Rentang grafik</span><select id="chart-window"><option value="900000">15 menit terakhir</option><option value="3600000">1 jam terakhir</option><option value="21600000">6 jam terakhir</option><option value="86400000">24 jam terakhir</option></select></label></div>
+            <div class="metric-tabs" role="group" aria-label="Parameter grafik"><button class="metric-tab active" data-field="wall_C" aria-pressed="true">Dinding</button><button class="metric-tab" data-field="air_C" aria-pressed="false">Udara</button><button class="metric-tab" data-field="humidity_pct" aria-pressed="false">Kelembapan</button><button class="metric-tab" data-field="level_pct" aria-pressed="false">Tangki</button></div>
+            <div class="chart-caption"><span><i id="legend-dot"></i><span id="legend-label">Suhu dinding</span></span><strong id="chart-current">—</strong></div>
+            <div class="chart-area"><svg id="chart" viewBox="0 0 760 240" role="img" aria-labelledby="chart-title"><title id="chart-title">Grafik pembacaan sensor</title></svg><div id="chart-empty" class="chart-empty"><span data-icon="chart"></span><strong>Belum ada riwayat</strong><p>Grafik muncul saat data perangkat diterima.</p></div><div id="chart-tooltip" class="chart-tooltip" hidden></div></div>
+            <div class="chart-footer"><span id="chart-summary">Menunggu data historis</span><span id="history-limit-note" hidden>Data dibatasi 2.000 titik per parameter</span></div>
+          </article>
+          <article class="panel pump-panel"><div class="panel-header"><h2>Operasi pompa</h2><span id="pump-badge" class="badge neutral">Belum diketahui</span></div><div class="pump-visual"><div id="pump-orb" class="pump-orb"><span data-icon="pump"></span></div><h3 id="pump-title">Menunggu perangkat</h3><p id="pump-description">Status pompa belum diterima.</p></div><dl class="pump-details"><div><dt>Mode perangkat</dt><dd id="pump-mode">—</dd></div><div><dt>Aliran air</dt><dd id="flow-state">—</dd></div><div><dt>Usia pembacaan</dt><dd id="pump-age">—</dd></div></dl><div class="panel-note"><span data-icon="shield"></span><span>Kontrol dan pengaman pompa berjalan di ESP32.</span></div></article>
+        </div>
+        <div class="bottom-grid"><article class="panel health-card"><span class="health-symbol" data-icon="shield"></span><div><p>Kesehatan sensor</p><strong id="health-count">0 dari 4 pembacaan valid</strong><span id="health-description">Menunggu pembaruan perangkat.</span></div><a href="#sensor" class="text-link">Lihat detail</a></article><article class="panel connection-card"><div class="connection-symbol" data-icon="wifi"></div><div><p>Sumber pembacaan</p><strong id="connection-title">Perangkat ESP32</strong><span id="connection-description">Pembaruan melalui ThingsBoard.</span></div><span id="connection-badge" class="badge neutral">Menunggu</span></article></div>
+      </section>
+
+      <section data-page="riwayat" id="history-page" hidden aria-label="Riwayat pembacaan">
+        <div class="panel"><div class="panel-header history-header"><div><h2>Riwayat pembacaan</h2><p id="history-description">Data yang tersimpan pada ThingsBoard.</p></div><button id="export" class="button primary"><span data-icon="download"></span>Ekspor CSV</button></div><div class="history-toolbar"><label>Rentang waktu<select id="history-window"><option value="900000">15 menit terakhir</option><option value="3600000">1 jam terakhir</option><option value="21600000">6 jam terakhir</option><option value="86400000">24 jam terakhir</option></select></label><label>Kondisi data<select id="history-filter"><option value="all">Semua pembacaan</option><option value="valid">Semua sensor valid</option><option value="invalid">Tidak valid</option><option value="partial">Data parsial</option></select></label><span id="history-count"></span></div><div id="history-warning" class="inline-notice" hidden></div><div class="table-wrap"><table class="history-table"><caption class="sr-only">Riwayat sensor dan pompa sesuai waktu data</caption><thead><tr><th>Waktu (WIB)</th><th>Dinding</th><th>Udara</th><th>Kelembapan</th><th>Tangki</th><th>Pompa</th><th>Validasi</th></tr></thead><tbody id="history-rows"></tbody></table></div><div id="history-empty" class="empty-state"><span data-icon="history"></span><h3>Riwayat belum tersedia</h3><p>Hubungkan perangkat atau buka mode demo untuk mencoba tampilan.</p></div><div class="pagination"><span id="page-count">0 pembacaan</span><div><button id="prev-page" class="button secondary" disabled>Sebelumnya</button><button id="next-page" class="button secondary" disabled>Berikutnya</button></div></div></div>
+      </section>
+
+      <section data-page="sensor" id="sensors-page" hidden aria-label="Status sensor">
+        <div class="panel"><div class="panel-header"><div><h2>Kesehatan pembacaan sensor</h2><p>Setiap sensor diperiksa berdasarkan nilai dan waktu datanya.</p></div><span id="sensor-summary" class="badge neutral">Menunggu</span></div><div class="table-wrap"><table class="sensor-table"><caption class="sr-only">Pembacaan dan validitas masing-masing sensor</caption><thead><tr><th>Parameter</th><th>Pembacaan</th><th>Status</th><th>Pembaruan</th></tr></thead><tbody id="sensor-rows"></tbody></table></div><div class="panel-note"><span data-icon="info"></span><span>Data lebih dari 15 detik, kosong, atau di luar rentang ditampilkan sebagai —.</span></div></div>
+        <div class="panel events-panel"><div class="panel-header"><div><h2>Catatan kondisi</h2><p>Perubahan kondisi yang terdeteksi selama sesi ini.</p></div><button id="clear-events" class="button secondary">Bersihkan catatan</button></div><div id="events"></div></div>
+      </section>
+
+      <section data-page="pengaturan" id="settings-page" hidden aria-label="Pengaturan">
+        <div class="settings-grid">
+          <article class="panel"><div class="panel-header"><div><h2>Sumber data</h2><p>Pilih data perangkat atau simulasi untuk pengujian.</p></div></div><div class="settings-content"><div class="source-options"><button id="use-live" class="source-option selected"><span data-icon="chip"></span><span><strong>Perangkat ESP32</strong><small>Data yang diterima ThingsBoard</small></span><span class="radio-mark"></span></button><button id="use-demo" class="source-option"><span data-icon="flask"></span><span><strong>Mode demo</strong><small>Contoh data untuk menguji tampilan</small></span><span class="radio-mark"></span></button></div><div id="demo-controls" hidden><label class="stack-label">Kondisi simulasi<select id="scenario"><option value="normal">Normal · dinding panas</option><option value="cool">Dinding dingin</option><option value="low">Air tangki rendah</option><option value="invalid">Sensor tidak valid</option><option value="stale">Data terlambat</option><option value="flow">Gangguan aliran</option></select></label><div class="inline-actions"><button id="pause-demo" class="button secondary">Jeda simulasi</button><button id="reset-demo" class="button secondary">Reset simulasi</button></div><p class="help-text">Data demo tidak dikirim ke ThingsBoard dan tidak mengendalikan perangkat.</p></div></div></article>
+          <article class="panel"><div class="panel-header"><div><h2>Koneksi perangkat</h2><p>Kredensial ThingsBoard dikelola di server.</p></div><span id="setup-badge" class="badge neutral">Memeriksa</span></div><div class="settings-content"><dl class="settings-list"><div><dt>Perangkat</dt><dd id="settings-device">Condensa-Cool CC-01</dd></div><div><dt>Sumber</dt><dd>ThingsBoard</dd></div><div><dt>Interval pembacaan</dt><dd>5 detik</dd></div><div><dt>Akses web</dt><dd>Pemantauan</dd></div><div><dt>Sesi operator</dt><dd id="session-state">Belum masuk</dd></div></dl><p id="setup-description" class="help-text">Memeriksa pengaturan server…</p><div class="inline-actions"><button id="settings-login" class="button primary">Masuk ke dashboard</button><button id="logout" class="button secondary" hidden>Keluar</button></div></div></article>
+        </div>
+        <article class="panel setup-panel"><div class="panel-header"><div><h2>Menyiapkan pengujian perangkat</h2><p>Tiga langkah sebelum menerima pembacaan sebenarnya.</p></div><a class="button secondary" href="/docs/DEPLOY_VERCEL.md" download><span data-icon="file"></span>Panduan deployment</a></div><div class="setup-steps"><div><span data-icon="cloud"></span><strong>Siapkan ThingsBoard</strong><p>Buat perangkat, lalu hubungkan ESP32 hingga Latest telemetry terisi.</p></div><div><span data-icon="lock"></span><strong>Isi konfigurasi server</strong><p>Atur server, Device ID, kredensial ThingsBoard, dan kata sandi dashboard pada hosting.</p></div><div><span data-icon="activity"></span><strong>Periksa pembacaan</strong><p>Masuk ke dashboard dan cocokkan angka dengan sensor serta ThingsBoard.</p></div></div><details class="technical-details"><summary>Lihat konfigurasi yang diperlukan</summary><div id="config-checklist"></div><p class="help-text">Kredensial tidak ditampilkan di browser. Pengaturan dilakukan melalui environment variables hosting.</p></details></article>
+        <div class="download-grid"><a class="panel download-card" href="/docs/DEPLOY_VERCEL.md" download><span data-icon="file"></span><div><strong>Panduan deploy Vercel</strong><p>Pengaturan build, backend, dan koneksi ThingsBoard.</p></div><span data-icon="download"></span></a><a class="panel download-card" href="/downloads/CondensaCool_V16_SENSOR_DINDING.zip" download><span data-icon="chip"></span><div><strong>Firmware ESP32 V16</strong><p>Pompa mengikuti DS18B20 dinding, ON 31°C dan OFF 26°C.</p></div><span data-icon="download"></span></a></div>
+      </section>
+      <footer class="footer"><span>Condensa-Cool <span class="footer-dot">·</span> Pemanfaatan air kondensat AC</span><span id="footer-state">Dashboard monitoring v1.0</span></footer>
+    </main>
+  </div>
+  <dialog id="login-dialog" aria-labelledby="login-title"><form id="login-form"><button type="button" id="close-login" class="close-dialog" aria-label="Tutup"><span data-icon="close"></span></button><span class="login-symbol" data-icon="lock"></span><h2 id="login-title">Masuk ke dashboard</h2><p>Gunakan kata sandi operator yang diatur pada server web.</p><label class="stack-label">Kata sandi dashboard<input id="dashboard-password" type="password" autocomplete="current-password" required maxlength="256"></label><p id="login-error" class="form-error" role="alert" hidden></p><button type="submit" id="login-submit" class="button primary">Masuk</button><small>Kredensial ThingsBoard tetap tersimpan di server.</small></form></dialog>
+  <div id="toast" class="toast" role="status" hidden></div>
+  <noscript><p class="noscript">Aktifkan JavaScript untuk melihat dashboard Condensa-Cool.</p></noscript>
+  <script type="module" src="/app.mjs"></script>
+</body>
+</html>
