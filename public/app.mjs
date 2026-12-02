@@ -45,6 +45,7 @@ let page='ringkasan',source='live',frame=null,view=validateFrame(null),records=[
 let status={configured:false,authenticated:false,missing:[],deviceName:'Condensa-Cool CC-01'},statusLoaded=false,statusError=false,requestError='',historyError='',truncated=false;
 let generation=0,pollBusy=false,historyBusy=false,nextPoll=0,nextHistory=0,liveAbort=null,historyAbort=null,toastTimer,events=[],lastCondition='',chartPoints=[],chartLayout=null;
 let controller=new PumpController(),scenario='normal',demoPaused=false,demoTick=0,demoLast=0,lastRenderSignature='';
+let pumpBusy=false,pumpPending=null,pumpTimer;
 function toast(message){$('toast').textContent=message;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,4500);}
 async function api(path,options={}){
   const response=await fetch(path,{...options,headers:{...(options.body?{'Content-Type':'application/json'}:{}),...options.headers},credentials:'same-origin',cache:'no-store',signal:options.signal||AbortSignal.timeout(10000)});
@@ -72,6 +73,7 @@ function route(){
 }
 function resetData(){
   generation++;liveAbort?.abort();historyAbort?.abort();pollBusy=false;historyBusy=false;
+  pumpBusy=false;pumpPending=null;clearTimeout(pumpTimer);
   frame=null;records=[];events=[];lastCondition='';pageIndex=0;truncated=false;requestError='';historyError='';lastRenderSignature='';
 }
 function setSource(next){
@@ -193,12 +195,22 @@ function render(){
   $('connection-description').textContent=source==='demo'?(demoPaused?'Simulasi sedang dijeda.':'Data contoh diperbarui setiap 2 detik.'):'Pembaruan melalui ThingsBoard.';
   $('connection-badge').textContent=source==='demo'?'Demo':!frame?'Menunggu':requestError?'Terganggu':good?'Terhubung':'Periksa data';
   $('connection-badge').className='badge '+(source==='demo'?'warning':requestError?'danger':!frame?'neutral':'');
+  if(pumpPending&&view.operatorStop===!pumpPending.enabled){pumpPending=null;clearTimeout(pumpTimer);}
   const known=view.pumpValid,on=known&&view.pump;
-  $('pump-title').textContent=known?(on?'Membasahi dinding':'Pompa tidak aktif'):'Menunggu perangkat';
-  $('pump-badge').textContent=known?(on?'Menyala':'Mati'):'Belum diketahui';$('pump-badge').className='badge '+(!known?'neutral':on?'':'neutral');
-  $('pump-description').textContent=!known?'Status pompa belum ada atau sudah terlambat.':source==='demo'?'Status keluaran pada simulasi.':'Status keluaran yang dilaporkan ESP32.';
+  const pending=pumpPending!==null,stopped=pending?!pumpPending.enabled:view.operatorStop===true;
+  $('pump-title').textContent=pending?'Menunggu laporan perangkat':stopped?'Pompa dimatikan manual':known?(on?'Membasahi dinding':'Pompa tidak aktif'):'Menunggu perangkat';
+  $('pump-badge').textContent=pending?'Menunggu':stopped?'Stop manual':known?(on?'Menyala':'Mati'):'Belum diketahui';
+  $('pump-badge').className='badge '+(pending||!known?'neutral':stopped?'warning':on?'':'neutral');
+  $('pump-description').textContent=pending?'Perintah dikirim ke ESP32. Status diperbarui setelah telemetri berikutnya.':stopped?'Pompa tidak menyala otomatis sampai diaktifkan kembali.':!known?'Status pompa belum ada atau sudah terlambat.':source==='demo'?'Status keluaran pada simulasi.':'Status keluaran yang dilaporkan ESP32.';
   $('pump-orb').className='pump-orb '+(!known?'unknown':on?'on':'');
-  $('pump-mode').textContent=view.modeValid?(view.mode==='AUTO'?'Otomatis':'Manual'):'Belum tersedia';
+  $('pump-mode').textContent=pending?'Menunggu':stopped?'Manual (stop)':view.modeValid?(view.mode==='AUTO'?'Otomatis':'Manual'):'Belum tersedia';
+  const pumpControl=$('pump-toggle'),canControl=source==='live'&&status.configured&&status.authenticated;
+  pumpControl.hidden=!canControl;
+  if(canControl){
+    pumpControl.textContent=pumpBusy||pending?'Menunggu perangkat…':stopped?'Aktifkan otomatis':'Matikan pompa';
+    pumpControl.disabled=pumpBusy||pending;
+    pumpControl.title=stopped?'Kembalikan kontrol pompa ke mode otomatis':'Matikan pompa sampai diaktifkan kembali';
+  }
   const flow=freshFlag('flow_fault',now);$('flow-state').textContent=flow===null?'Belum tersedia':flow?'Gangguan':'Tidak ada alarm';
   $('pump-age').textContent=ageText(frame?.fieldTimestamps?frame.fieldTimestamps.pump:frame?Date.parse(frame.timestamp):null,now);
   const value=view.fields[selected].value;$('chart-current').textContent=value===null?'—':format(value)+' '+METRICS[selected].unit;
@@ -309,6 +321,23 @@ $('session-button').addEventListener('click',()=>status.authenticated?location.h
 $('logout').addEventListener('click',async()=>{
   try{await api('/api/logout',{method:'POST',body:'{}'});resetData();status.authenticated=false;renderSettings();renderHistory();renderChart();render();toast('Sesi operator telah diakhiri.');}
   catch(e){toast(e.message);}
+});
+$('pump-toggle').addEventListener('click',async()=>{
+  if(source!=='live'||!status.configured){toast('Kontrol manual hanya tersedia untuk data perangkat.');return;}
+  if(!status.authenticated){openLogin();return;}
+  if(pumpBusy||pumpPending)return;
+  const enabled=view.operatorStop===true;
+  pumpBusy=true;render();
+  try{
+    await api('/api/pump',{method:'POST',body:JSON.stringify({enabled})});
+    pumpPending={enabled};
+    clearTimeout(pumpTimer);pumpTimer=setTimeout(()=>{pumpPending=null;render();toast('Perangkat belum melaporkan perubahan. Periksa status pompa.');},10000);
+    toast(enabled?'Perintah aktif otomatis dikirim. Menunggu laporan perangkat.':'Perintah matikan pompa dikirim. Menunggu laporan perangkat.');
+    nextPoll=0;setTimeout(()=>{nextPoll=0;pollLive();},2500);
+  }catch(e){
+    toast(e.message);
+    if(e.status===401){status.authenticated=false;renderSettings();openLogin();}
+  }finally{pumpBusy=false;render();}
 });
 $('banner-action').addEventListener('click',()=>{
   if(source==='demo'){setSource('live');return;}

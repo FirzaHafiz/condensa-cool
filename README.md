@@ -10,7 +10,8 @@ Web monitoring mandiri untuk ESP32 dan ThingsBoard. Antarmuka berbahasa Indonesi
 - Validasi rentang/nilai serta timestamp per sensor, pompa, dan mode.
 - Status aliran berdasarkan flag ESP32 dan catatan kondisi sesi.
 - Mode demo yang diberi label, terpisah dari data perangkat.
-- Backend pembacaan ThingsBoard dengan kredensial server.
+- Tombol operator untuk menghentikan pompa sementara dan mengembalikannya ke otomatis.
+- Backend pembacaan ThingsBoard dan perintah RPC dengan kredensial server.
 - Sesi operator bertanda tangan melalui cookie HttpOnly.
 - Backend Vercel Function dan firmware ESP32 V16 yang disertakan.
 
@@ -46,7 +47,7 @@ Build Vercel menghasilkan vercel-public/. Folder api/ dan server/ harus ikut di-
 
 ## Batasan
 
-Satu perangkat dan satu kata sandi operator untuk proyek ini. Akses web hanya memantau; tidak mengirim perintah pompa. Data historis tetap tersimpan pada ThingsBoard; UI meminta maksimal 2.000 titik per key per rentang dan memperingatkan jika batas tercapai.
+Satu perangkat dan satu kata sandi operator untuk proyek ini. Web dapat menghentikan pompa secara manual; stop tersebut terkunci di ESP32 sampai operator menekan **Aktifkan otomatis**. Kontrol suhu dan pengaman tetap berjalan di perangkat. Data historis tetap tersimpan pada ThingsBoard; UI meminta maksimal 2.000 titik per key per rentang dan memperingatkan jika batas tercapai.
 
 Koneksi ke ThingsBoard pengguna dan ESP32 fisik belum diverifikasi karena detail akun/perangkat belum diberikan. Firmware V16 telah dikompilasi untuk ESP32; koneksi fisik/ThingsBoard pengguna belum diverifikasi.
 
@@ -58,4 +59,4 @@ Panduan deployment: docs/DEPLOY_VERCEL.md.
 Ringkasan pengujian dan penerimaan: docs/VALIDASI_FINAL.md.
 Firmware: public/downloads/CondensaCool_V16_SENSOR_DINDING.zip.
 
-V16: persen tangki tampil — sampai ukuran kosong/penuh diisi. Kontrol pompa pada alat hanya mengikuti suhu dinding.
+V16: persen tangki tampil — sampai ukuran kosong/penuh diisi. Kontrol pompa pada alat mengikuti suhu dinding, kecuali operator mengaktifkan stop manual dari web atau Serial.

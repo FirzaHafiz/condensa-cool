@@ -10,6 +10,7 @@ const fixture=()=>Object.fromEntries(Object.entries({wall_C:'35',air_C:'29',humi
 test('Status exposes setup state without exposing credentials',async()=>{
  const r=await handleApi(request('/api/status'),env,{now});const text=await r.text();const data=JSON.parse(text);
  assert.equal(data.configured,true);assert.equal(data.authenticated,false);assert.equal(data.deviceName,'CC Test');
+ assert.equal(data.readOnly,false);assert.equal(data.control,true);
  for(const key of ['server-secret-never-public','operator-password-test',env.SESSION_SECRET,env.THINGSBOARD_DEVICE_ID])assert.ok(!text.includes(key));
  assert.equal(r.headers.get('cache-control'),'no-store');
 });
@@ -73,6 +74,38 @@ test('Network errors and malformed response produce safe backend errors',async()
 test('Unsupported endpoints and methods are rejected',async()=>{
  const missing=await handleApi(request('/api/other'),env,{now});assert.equal(missing.status,404);
  const method=await handleApi(request('/api/latest',{method:'POST'}),env,{now});assert.equal(method.status,405);assert.equal(method.headers.get('allow'),'GET');
+});
+const pumpRequest=(body='{"enabled":false}',headers={})=>request('/api/pump',{method:'POST',headers:{'content-type':'application/json','origin':'https://dashboard.example',...headers},body});
+test('Pump command requires a session, same origin and boolean JSON',async()=>{
+ const unauthenticated=await handleApi(pumpRequest(),env,{now,fetcher:async()=>{throw new Error('Should not fetch');}});
+ assert.equal(unauthenticated.status,401);
+ const crossOrigin=await handleApi(pumpRequest(undefined,{cookie:await cookie(),origin:'https://other.example'}),env,{now,fetcher:async()=>{throw new Error('Should not fetch');}});
+ assert.equal(crossOrigin.status,403);
+ const invalid=await handleApi(pumpRequest('{"enabled":"false"}',{cookie:await cookie()}),env,{now,fetcher:async()=>{throw new Error('Should not fetch');}});
+ assert.equal(invalid.status,400);assert.equal((await invalid.json()).error.code,'INVALID_COMMAND');
+ const nonJson=await handleApi(request('/api/pump',{method:'POST',headers:{cookie:await cookie(),'content-type':'text/plain'},body:'{}'}),env,{now,fetcher:async()=>{throw new Error('Should not fetch');}});
+ assert.equal(nonJson.status,400);
+ const wrongMethod=await handleApi(request('/api/pump',{headers:{cookie:await cookie()}}),env,{now});assert.equal(wrongMethod.status,405);assert.equal(wrongMethod.headers.get('allow'),'POST');
+});
+test('Pump command sends one-way RPC to the configured device only',async()=>{
+ let captured;
+ const r=await handleApi(pumpRequest('{"enabled":false}',{cookie:await cookie()}),env,{now,fetcher:async(url,opts)=>{captured={url:new URL(url),opts};return new Response('',{status:200});}});
+ const text=await r.text();
+ assert.equal(r.status,200);assert.deepEqual(JSON.parse(text),{ok:true,enabled:false});
+ assert.equal(captured.url.origin,'https://thingsboard.example');
+ assert.equal(captured.url.pathname,'/api/rpc/oneway/'+env.THINGSBOARD_DEVICE_ID);
+ assert.equal(captured.opts.method,'POST');assert.equal(captured.opts.redirect,'error');
+ assert.equal(captured.opts.headers['X-Authorization'],'ApiKey '+env.THINGSBOARD_API_KEY);
+ assert.deepEqual(JSON.parse(captured.opts.body),{method:'setPumpEnabled',params:{enabled:false},timeout:5000});
+ assert.ok(!text.includes(env.THINGSBOARD_API_KEY));
+});
+for(const [status,code] of [[401,'THINGSBOARD_RPC_AUTH'],[403,'THINGSBOARD_RPC_AUTH'],[404,'DEVICE_NOT_FOUND'],[429,'THINGSBOARD_LIMIT'],[504,'DEVICE_OFFLINE'],[500,'THINGSBOARD_ERROR']])test('Pump upstream '+status+' is translated safely',async()=>{
+ const r=await handleApi(pumpRequest(undefined,{cookie:await cookie()}),env,{now,fetcher:async()=>new Response('sensitive upstream body',{status})});
+ const text=await r.text();assert.equal((JSON.parse(text).error).code,code);assert.ok(r.status>=502);assert.ok(!text.includes('sensitive'));assert.ok(!text.includes(env.THINGSBOARD_API_KEY));
+});
+test('Pump network failure is reported without leaking credentials',async()=>{
+ const r=await handleApi(pumpRequest(undefined,{cookie:await cookie()}),env,{now,fetcher:async()=>{throw new Error(env.THINGSBOARD_API_KEY);}});
+ const text=await r.text();assert.equal(r.status,502);assert.equal(JSON.parse(text).error.code,'THINGSBOARD_UNREACHABLE');assert.ok(!text.includes(env.THINGSBOARD_API_KEY));
 });
 test('History values are normalized, deduplicated and constrained to time range',()=>{
  const payload={wall_C:[{ts:now,value:'35'},{ts:now,value:'99'},{ts:now-99999,value:'20'},{ts:now+6000,value:'22'}],pump:[{ts:now,value:'false'}],humidity_pct:[{ts:now,value:'invalid'}]};

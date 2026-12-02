@@ -79,6 +79,23 @@ async function upstream(config,params,fetcher){
   if(!payload||typeof payload!=='object'||Array.isArray(payload))throw new ApiError('INVALID_RESPONSE','Respons ThingsBoard bukan objek telemetry.',502);
   return payload;
 }
+async function sendPumpRpc(config,enabled,fetcher){
+  const url=new URL('/api/rpc/oneway/'+config.device,config.server);
+  let response;
+  try {
+    response=await fetcher(url,{
+      method:'POST',
+      headers:{'X-Authorization':config.authType+' '+config.token,'Content-Type':'application/json'},
+      body:JSON.stringify({method:'setPumpEnabled',params:{enabled},timeout:5000}),
+      signal:AbortSignal.timeout(8000),redirect:'error',credentials:'omit',cache:'no-store'
+    });
+  } catch {throw new ApiError('THINGSBOARD_UNREACHABLE','ThingsBoard belum menjawab. Status perintah belum pasti; periksa status pompa sebelum mencoba lagi.',502);}
+  if(response.status===401||response.status===403)throw new ApiError('THINGSBOARD_RPC_AUTH','ThingsBoard menolak perintah. API key/JWT perlu izin RPC untuk perangkat ini.',502);
+  if(response.status===404)throw new ApiError('DEVICE_NOT_FOUND','Perangkat ThingsBoard tidak ditemukan. Periksa Device ID pada server.',502);
+  if(response.status===429)throw new ApiError('THINGSBOARD_LIMIT','Batas permintaan ThingsBoard tercapai. Coba lagi sebentar.',503);
+  if(response.status===504)throw new ApiError('DEVICE_OFFLINE','Perangkat sedang offline; perintah tidak terkirim. Periksa koneksi ESP32.',503);
+  if(!response.ok)throw new ApiError('THINGSBOARD_ERROR','Perintah belum dapat dipastikan. Periksa status pompa sebelum mencoba lagi.',502);
+}
 function sampleValid(field,value){
   if(field in METRICS){const s=METRICS[field];return typeof value==='number'&&Number.isFinite(value)&&value>=s.min&&value<=s.max;}
   return field==='mode'?['AUTO','MANUAL'].includes(value):typeof value==='boolean';
@@ -101,12 +118,12 @@ export function historyRecords(payload,keys,start,end){
 export async function handleApi(request,env={},options={}){
   const now=options.now??Date.now(),fetcher=options.fetcher??fetch;
   const path=new URL(request.url).pathname;
-  const allowed={'/api/status':'GET','/api/login':'POST','/api/logout':'POST','/api/latest':'GET','/api/history':'GET'};
+  const allowed={'/api/status':'GET','/api/login':'POST','/api/logout':'POST','/api/latest':'GET','/api/history':'GET','/api/pump':'POST'};
   try{
     if(!(path in allowed))throw new ApiError('NOT_FOUND','Endpoint tidak ditemukan.',404);
     if(request.method!==allowed[path])return json({error:{code:'METHOD_NOT_ALLOWED',message:'Metode tidak tersedia.'}},405,{Allow:allowed[path]});
     const state=runtimeConfig(env);
-    if(path==='/api/status')return json({configured:state.configured,missing:state.missing,authenticated:await authenticated(request,env,now),deviceName:state.deviceName,pollIntervalMs:5000,historyLimit:HISTORY_LIMIT,readOnly:true});
+    if(path==='/api/status')return json({configured:state.configured,missing:state.missing,authenticated:await authenticated(request,env,now),deviceName:state.deviceName,pollIntervalMs:5000,historyLimit:HISTORY_LIMIT,readOnly:false,control:true});
     if(path==='/api/logout'){checkOrigin(request);return json({ok:true},200,{'Set-Cookie':sessionCookie('',request,0)});}
     if(!state.configured)throw new ApiError('SETUP_REQUIRED','Koneksi perangkat belum dikonfigurasi pada server. Mode demo tetap tersedia.',503);
     if(path==='/api/login'){
@@ -124,6 +141,13 @@ export async function handleApi(request,env={},options={}){
       return json({ok:true},200,{'Set-Cookie':sessionCookie(await createSession(env,now),request)});
     }
     if(!await authenticated(request,env,now))throw new ApiError('LOGIN_REQUIRED','Masuk untuk melihat data perangkat.',401);
+    if(path==='/api/pump'){
+      checkOrigin(request);
+      const body=await requestBody(request);
+      if(typeof body?.enabled!=='boolean')throw new ApiError('INVALID_COMMAND','Nilai enabled harus boolean.',400);
+      await sendPumpRpc(state.config,body.enabled,fetcher);
+      return json({ok:true,enabled:body.enabled});
+    }
     if(path==='/api/latest'){
       const payload=await upstream(state.config,{},fetcher);
       return json({frame:fromTelemetry(payload,state.config.keys),fetchedAt:new Date(now).toISOString(),deviceName:state.deviceName});

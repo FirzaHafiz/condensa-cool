@@ -36,6 +36,14 @@ test('Payload bukan objek ditangani tanpa crash',()=>{
  for(const f of [null,undefined,[],1,'x'])assert.equal(validateFrame(f,now).allSensorsOK,false);
 });
 test('String false tidak dianggap status pompa mati yang valid',()=>assert.equal(validateFrame({...valid(),pump:'false'},now).pumpValid,false));
+test('Stop operator hanya valid bila boolean dan segar',()=>{
+ const active=validateFrame({...valid(),operator_stop:true},now);
+ assert.equal(active.operatorStop,true);assert.equal(active.operatorStopValid,true);
+ assert.equal(validateFrame({...valid(),operator_stop:'true'},now).operatorStop,null);
+ assert.equal(validateFrame({...valid(),operator_stop:false},now).operatorStop,false);
+ const stale={...valid(),operator_stop:true,timestamp:new Date(now-STALE_MS-1).toISOString()};
+ assert.equal(validateFrame(stale,now).operatorStop,null);
+});
 test('Mode yang tidak dikenal ditolak',()=>assert.equal(validateFrame({...valid(),mode:'UNKNOWN'},now).modeValid,false));
 test('Skenario sensor rusak memisahkan parameter valid dan invalid',()=>{
  const r=validateFrame(makeFrame('invalid',now,0),now);assert.equal(r.fields.wall_C.value,null);assert.equal(r.fields.humidity_pct.value,null);assert.equal(r.fields.air_C.valid,true);assert.equal(r.fields.level_pct.valid,true);

@@ -1,5 +1,5 @@
 import { METRICS } from './model.mjs';
-export const DEFAULT_KEYS = Object.freeze({wall_C:'wall_C',air_C:'air_C',humidity_pct:'humidity_pct',level_pct:'level_pct',pump:'pump',mode:'mode',flow_fault:'flow_fault'});
+export const DEFAULT_KEYS = Object.freeze({wall_C:'wall_C',air_C:'air_C',humidity_pct:'humidity_pct',level_pct:'level_pct',pump:'pump',mode:'mode',flow_fault:'flow_fault',operator_stop:'operator_stop'});
 export function configuration(input) {
   let url; try {url=new URL(input.server.trim());} catch {throw new Error('Alamat server tidak valid. Gunakan URL HTTPS ThingsBoard.');}
   if(url.protocol!=='https:'||url.username||url.password||url.search||url.hash||url.pathname!=='/') throw new Error('Gunakan alamat dasar HTTPS, tanpa path, parameter, atau kredensial.');

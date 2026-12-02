@@ -5,10 +5,10 @@ import {validateFrame} from '../public/model.mjs';
 const now=Date.parse('2026-10-29T14:00:00Z');
 const input={server:'https://thingsboard.test',device:'12345678-1234-1234-1234-123456789abc',authType:'ApiKey',token:'test-only'};
 const config=configuration(input);
-const payload=()=>Object.fromEntries(Object.entries({wall_C:'35',air_C:'29',humidity_pct:'65',level_pct:'74.4',pump:'false',mode:'AUTO',flow_fault:'false'}).map(([k,value])=>[k,[{ts:now,value}]]));
+const payload=()=>Object.fromEntries(Object.entries({wall_C:'35',air_C:'29',humidity_pct:'65',level_pct:'74.4',pump:'false',mode:'AUTO',flow_fault:'false',operator_stop:'false'}).map(([k,value])=>[k,[{ts:now,value}]]));
 test('Membaca respons ThingsBoard string-number dan string-boolean',()=>{
  const frame=fromTelemetry(payload());const v=validateFrame(frame,now);
- assert.equal(v.allSensorsOK,true);assert.equal(v.pump,false);assert.equal(v.mode,'AUTO');assert.equal(frame.flow_fault,false);
+ assert.equal(v.allSensorsOK,true);assert.equal(v.pump,false);assert.equal(v.mode,'AUTO');assert.equal(v.operatorStop,false);assert.equal(frame.flow_fault,false);
 });
 test('Angka 0 dan boolean false tetap valid',()=>{
  const p=payload();p.level_pct[0].value='0';p.pump[0].value=false;
@@ -21,6 +21,14 @@ test('Timestamp berbeda: suhu lama tidak disegarkan kelembapan baru',()=>{
 test('Status pompa lama tidak disegarkan sensor baru',()=>{
  const p=payload();p.pump[0].ts=now-20000;p.mode[0].ts=now-20000;
  const v=validateFrame(fromTelemetry(p),now);assert.equal(v.pump,null);assert.equal(v.mode,null);
+});
+test('Operator stop boolean/string dikenali dan data lama ditolak',()=>{
+ const p=payload();p.operator_stop=[{ts:now,value:'true'}];
+ assert.equal(validateFrame(fromTelemetry(p),now).operatorStop,true);
+ p.operator_stop[0].ts=now-20000;
+ assert.equal(validateFrame(fromTelemetry(p),now).operatorStop,null);
+ const q=payload();q.operator_stop[0].value=true;
+ assert.equal(validateFrame(fromTelemetry(q),now).operatorStop,true);
 });
 test('Memilih data terbaru saat array tidak terurut',()=>{
  const p=payload();p.wall_C=[{ts:now-1000,value:'20'},{ts:now,value:'35'}];assert.equal(fromTelemetry(p).wall_C,35);

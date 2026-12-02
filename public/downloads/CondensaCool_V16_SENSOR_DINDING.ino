@@ -5,6 +5,9 @@
   AUTO: mulai >=31 C, berhenti <=26 C, tanpa jeda timer.
   Pengaturan ada di namespace Config di bagian awal file ini.
   Relay HIGH aktif sudah dikonfirmasi. Pompa hanya mengikuti DS18B20; jarak air hanya peringatan.
+  Kontrol manual: RPC setPumpEnabled {"enabled":false} menghentikan pompa (terkunci);
+  {"enabled":true} mengembalikan ke otomatis. Status stop disimpan di NVS dan dilaporkan
+  sebagai operator_stop pada telemetry.
   Buat folder baru CondensaCool_V16_SENSOR_DINDING; simpan file ini dengan nama yang sama.
 */
 #include <Arduino.h>
@@ -17,6 +20,8 @@
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
 #include <PubSubClient.h>
+#include <Preferences.h>
+#include <string.h>
 #include <time.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/queue.h>
@@ -192,6 +197,48 @@ static QueueHandle_t queue=nullptr;
 static portMUX_TYPE mux=portMUX_INITIALIZER_UNLOCKED;
 static State state;
 static uint32_t offeredAt=0;
+enum class Command : uint8_t {Stop=0,Resume=1};
+static QueueHandle_t commandQueue=nullptr;
+static void onMessage(char* topic,uint8_t* payload,unsigned int length){
+  (void)topic;
+  if(!commandQueue||!payload||length==0||length>=768)return;
+  char message[768];
+  memcpy(message,payload,length);message[length]='\0';
+  if(!strstr(message,"setPumpEnabled"))return;
+  bool enabled=false,parsed=false;
+  const char* key=strstr(message,"\"enabled\"");
+  if(key){
+    const char* colon=strchr(key,':');
+    if(colon){
+      const char* value=colon+1;
+      while(*value==' '||*value=='\t')value++;
+      if(strncmp(value,"true",4)==0){enabled=true;parsed=true;}
+      else if(strncmp(value,"false",5)==0){enabled=false;parsed=true;}
+    }
+  }
+  if(!parsed){
+    const char* params=strstr(message,"\"params\"");
+    if(params){
+      const char* colon=strchr(params,':');
+      if(colon){
+        const char* value=colon+1;
+        while(*value==' '||*value=='\t')value++;
+        if(strncmp(value,"true",4)==0){enabled=true;parsed=true;}
+        else if(strncmp(value,"false",5)==0){enabled=false;parsed=true;}
+      }
+    }
+  }
+  if(!parsed)return;
+  const Command command=enabled?Command::Resume:Command::Stop;
+  xQueueSend(commandQueue,&command,0);
+}
+inline bool takeCommand(bool& enabled){
+  if(!commandQueue)return false;
+  Command command;
+  if(xQueueReceive(commandQueue,&command,0)!=pdTRUE)return false;
+  enabled=command==Command::Resume;
+  return true;
+}
 inline State status(){portENTER_CRITICAL(&mux);const State copy=state;portEXIT_CRITICAL(&mux);return copy;}
 inline bool configured(){
   return strlen(Config::TB_HOST)>0&&strlen(Config::TB_DEVICE_TOKEN)>0&&(!Config::MQTT_TLS||strstr(Config::MQTT_ROOT_CA,"BEGIN CERTIFICATE"));
@@ -204,8 +251,10 @@ static void task(void*){
   PubSubClient mqtt(socket);
   const bool bufferReady=mqtt.setBufferSize(1024);
   mqtt.setServer(Config::TB_HOST,Config::MQTT_PORT);
+  mqtt.setCallback(onMessage);
   mqtt.setSocketTimeout(2);mqtt.setKeepAlive(30);
   uint32_t wifiAt=millis(),mqttAt=millis()-5000;
+  bool rpcSubscribed=false;
   char clientId[48];snprintf(clientId,sizeof(clientId),"CondensaCool-%llx",(unsigned long long)ESP.getEfuseMac());
   for(;;){
     const uint32_t now=millis();
@@ -216,6 +265,7 @@ static void task(void*){
     if(wifi&&ready&&clockReady){
       if(!mqtt.connected()&&CC::elapsed(now,mqttAt)>=5000){mqttAt=now;mqtt.connect(clientId,Config::TB_DEVICE_TOKEN,nullptr);}
       if(mqtt.connected()){
+        if(!rpcSubscribed)rpcSubscribed=mqtt.subscribe("v1/devices/me/rpc/request/+");
         mqtt.loop();
         CC::Snapshot sample;
         if(xQueueReceive(queue,&sample,0)==pdTRUE&&CC::elapsed(millis(),sample.capturedAt)<=Config::TX_MAX_AGE_MS){
@@ -224,8 +274,13 @@ static void task(void*){
             portENTER_CRITICAL(&mux);state.sent++;state.lastSentAt=millis();portEXIT_CRITICAL(&mux);
           }
         }
+      }else{
+        rpcSubscribed=false;
       }
-    }else if(mqtt.connected())mqtt.disconnect();
+    }else{
+      if(mqtt.connected())mqtt.disconnect();
+      rpcSubscribed=false;
+    }
     const bool mqttUp=mqtt.connected();const int code=mqtt.state();
     portENTER_CRITICAL(&mux);
     state.configured=ready;state.wifi=wifi;state.mqtt=mqttUp;state.mqttCode=code;
@@ -237,9 +292,13 @@ static void task(void*){
 inline void begin(){
   queue=xQueueCreate(1,sizeof(CC::Snapshot));
   if(!queue)return;
+  commandQueue=xQueueCreate(4,sizeof(Command));
   WiFi.mode(WIFI_STA);
   if(strlen(Config::WIFI_SSID)>0)WiFi.begin(Config::WIFI_SSID,Config::WIFI_PASSWORD);
-  if(xTaskCreatePinnedToCore(task,"Condensa-MQTT",10240,nullptr,1,nullptr,0)!=pdPASS){vQueueDelete(queue);queue=nullptr;}
+  if(xTaskCreatePinnedToCore(task,"Condensa-MQTT",10240,nullptr,1,nullptr,0)!=pdPASS){
+    vQueueDelete(queue);queue=nullptr;
+    if(commandQueue){vQueueDelete(commandQueue);commandQueue=nullptr;}
+  }
 }
 inline void offer(const CC::Snapshot& sample){
   if(!queue||CC::elapsed(millis(),offeredAt)<Config::TELEMETRY_MS)return;
@@ -262,6 +321,7 @@ inline void offer(const CC::Snapshot& sample){
 #endif
 
 CC::Controller control(CC::devicePolicy());
+Preferences prefs;
 OneWire oneWire(Config::PIN_WALL);
 DallasTemperature wallSensor(&oneWire);
 DHT airSensor(Config::PIN_DHT,DHT22);
@@ -282,6 +342,12 @@ bool criticalFresh(uint32_t now){
 void writePump(){
   const bool on=actuationAllowed()&&control.pumpOn();
   digitalWrite(Config::PIN_RELAY,CC::relayLevel(on,Config::RELAY_ACTIVE_LOW));
+}
+void applyOperatorStop(bool stopped){
+  if(stopped)control.stop();else control.resume();
+  prefs.putBool("operator_stop",control.operatorStopped());
+  writePump();
+  reportAt=millis()-Config::SERIAL_REPORT_MS;
 }
 void scanWall(uint32_t now){
   wallScanAt=now;
@@ -368,13 +434,14 @@ void report(uint32_t now){
 }
 void handleCommand(char key){
   if(key>='a'&&key<='z')key-=32;
-  if(key=='R')control.resetFault();
-  else if(key=='X')control.stop();
-  else if(key=='A')control.resume();
-  else if(key=='D')details=!details;
-  else if(key=='M'||key=='P')Serial.println("Pompa hanya dikontrol DS18B20. A otomatis, X stop.");
-  else return;
-  writePump();reportAt=millis()-Config::SERIAL_REPORT_MS;
+  if(key=='X'){applyOperatorStop(true);return;}
+  if(key=='A'){applyOperatorStop(false);return;}
+  if(key=='R'){
+    if(control.resetFault()){prefs.putBool("operator_stop",false);writePump();reportAt=millis()-Config::SERIAL_REPORT_MS;}
+    return;
+  }
+  if(key=='D'){details=!details;reportAt=millis()-Config::SERIAL_REPORT_MS;return;}
+  if(key=='M'||key=='P')Serial.println("Pompa hanya dikontrol DS18B20. A otomatis, X stop.");
 }
 CC::Snapshot snapshot(uint32_t now){
   CC::Snapshot f;
@@ -397,6 +464,8 @@ void setup(){
   pinMode(Config::PIN_TRIG,OUTPUT);digitalWrite(Config::PIN_TRIG,LOW);
   pinMode(Config::PIN_ECHO,INPUT);
   Serial.begin(115200);
+  prefs.begin("condensa",false);
+  if(prefs.getBool("operator_stop",false))control.stop();
   Serial.println(Config::FIRMWARE_ID);
   Serial.println("RELAY: HIGH=ON, LOW=OFF | DS18B20: ON31/OFF26 C | TANGKI: MONITORING SAJA");
   Serial.printf("GPIO: DHT22=%u | DS18B20=%u | TRIG=%u | ECHO=%u | RELAY=%u\n",
@@ -411,6 +480,8 @@ void loop(){
   uint32_t now=millis();
   uptimeMs+=CC::elapsed(now,uptimeAt);uptimeAt=now;
   while(Serial.available())handleCommand(char(Serial.read()));
+  bool pumpEnabled=false;
+  while(Transport::takeCommand(pumpEnabled))applyOperatorStop(!pumpEnabled);
   pollWall(now);pollAir(millis());pollLevel(millis());
   now=millis();
   control.tick(actuationAllowed(),criticalFresh(now),wall.value);

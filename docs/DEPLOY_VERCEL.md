@@ -39,14 +39,14 @@ Tanpa konfigurasi ThingsBoard, aplikasi menampilkan keadaan belum terhubung dan 
 |---|---|
 | THINGSBOARD_URL | URL dasar HTTPS server ThingsBoard, tanpa /api atau path |
 | THINGSBOARD_DEVICE_ID | UUID perangkat, bukan device access token |
-| THINGSBOARD_API_KEY | API key akun yang berizin membaca perangkat |
+| THINGSBOARD_API_KEY | API key akun yang berizin membaca telemetry dan mengirim RPC satu arah ke perangkat |
 | THINGSBOARD_JWT | Alternatif API key untuk server yang menggunakan JWT |
 | DASHBOARD_PASSWORD | Kata sandi operator web, minimal 12 karakter |
 | SESSION_SECRET | Nilai acak minimal 32 karakter untuk menandatangani sesi |
 | DEVICE_NAME | Nama alat yang ditampilkan, misalnya Condensa-Cool CC-01 |
 | THINGSBOARD_KEY_MAP | Opsional: JSON pemetaan key jika nama pada firmware berbeda |
 
-Isi salah satu API key atau JWT. Jika keduanya diisi, API key dipakai. JWT yang kedaluwarsa harus diperbarui pada hosting. API key tersedia pada ThingsBoard 4.3+.
+Isi salah satu API key atau JWT. Jika keduanya diisi, API key dipakai. JWT yang kedaluwarsa harus diperbarui pada hosting. API key tersedia pada ThingsBoard 4.3+. Akun ini memerlukan izin baca telemetry dan izin mengirim RPC ke perangkat. Tanpa izin RPC, tombol pompa mengembalikan pesan bahwa ThingsBoard menolak perintah; pembacaan data tetap berjalan.
 
 Buat SESSION_SECRET pada komputer Anda:
 
@@ -59,7 +59,7 @@ Jangan gunakan nama environment yang diawali NEXT_PUBLIC_ atau VITE_ untuk rahas
 Contoh pemetaan bila firmware menggunakan wall_c dan air_c:
 
 ~~~json
-{"wall_C":"wall_c","air_C":"air_c","humidity_pct":"humidity_pct","level_pct":"level_pct","pump":"pump","mode":"mode","flow_fault":"flow_fault"}
+{"wall_C":"wall_c","air_C":"air_c","humidity_pct":"humidity_pct","level_pct":"level_pct","pump":"pump","mode":"mode","flow_fault":"flow_fault","operator_stop":"operator_stop"}
 ~~~
 
 ## Deploy melalui Vercel
@@ -83,7 +83,7 @@ Deployment ke akun Vercel Anda belum dilakukan pada sesi pembuatan ini. Source d
 Key bawaan:
 
 ~~~json
-{"wall_C":35.0,"air_C":29.0,"humidity_pct":65.0,"level_pct":74.4,"pump":true,"mode":"AUTO","flow_fault":false}
+{"wall_C":35.0,"air_C":29.0,"humidity_pct":65.0,"level_pct":74.4,"pump":true,"mode":"AUTO","flow_fault":false,"operator_stop":false}
 ~~~
 
 - ESP32 menggunakan **device access token** saat mengirim data ke ThingsBoard.
@@ -102,8 +102,9 @@ V16 mengirim level_pct="invalid" sampai jarak kosong/penuh untuk persen diukur. 
 - Angka di luar rentang, kosong, atau bukan angka tampil sebagai —.
 - Pompa tanpa status segar tampil **Belum diketahui**, bukan diasumsikan mati.
 - Gangguan jaringan tidak membuat web berpindah ke demo.
-- Mode perangkat hanya memantau. Web tidak mengirim RPC/perintah ON/OFF pompa.
-- Pengaman dan kontrol pompa tetap berjalan di ESP32.
+- Mode perangkat tetap mengontrol pompa dari suhu dinding. Operator dapat menekan **Matikan pompa** untuk stop terkunci; pompa tidak menyala otomatis sampai **Aktifkan otomatis** ditekan.
+- Stop manual disimpan di NVS ESP32, jadi tetap berlaku setelah perangkat restart. Perintah dikirim sebagai RPC satu arah melalui backend dan baru dianggap berhasil setelah telemetri `operator_stop` berikutnya diterima.
+- Pengaman dan kontrol suhu tetap berjalan di ESP32. Jika perangkat offline atau API key tidak berizin RPC, web menampilkan pesan dan tidak mengklaim pompa sudah berubah.
 
 ## Riwayat dan CSV
 
@@ -128,7 +129,8 @@ Untuk beberapa pengguna dengan akun dan peran berbeda, tambahkan penyedia autent
 3. Hentikan pengiriman ESP32. Setelah lebih dari 15 detik, indikator aktif menjadi terlambat/tidak diketahui.
 4. Uji satu sensor lama sementara sensor lain baru.
 5. Periksa riwayat, rentang waktu, data parsial, dan hasil CSV.
-6. Uji pada ponsel.
+6. Masuk, tekan **Matikan pompa**, lalu pastikan pompa berhenti dan telemetri `operator_stop` bernilai true. Tekan **Aktifkan otomatis** dan pastikan kontrol suhu kembali.
+7. Uji pada ponsel.
 
 Koneksi ke akun ThingsBoard pengguna dan alat fisik belum bisa diverifikasi tanpa server, Device ID, serta kredensial yang benar.
 

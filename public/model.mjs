@@ -25,8 +25,10 @@ export function validateFrame(frame, now = Date.now()) {
   const statusFresh = key => f.fieldTimestamps ? typeof f.fieldTimestamps[key] === 'number' && f.fieldTimestamps[key] > 0 && f.fieldTimestamps[key] <= now + 5000 && now - f.fieldTimestamps[key] <= STALE_MS : fresh;
   const pumpValid = statusFresh('pump') && typeof f.pump === 'boolean';
   const modeValid = statusFresh('mode') && ['AUTO', 'MANUAL'].includes(f.mode);
+  const operatorStopValid = statusFresh('operator_stop') && typeof f.operator_stop === 'boolean';
   return { timestamp, timestampValid, fresh, fields, pumpValid, modeValid,
     pump: pumpValid ? f.pump : null, mode: modeValid ? f.mode : null,
+    operatorStop: operatorStopValid ? f.operator_stop : null, operatorStopValid,
     criticalOK: fields.wall_C.valid && fields.level_pct.valid,
     allSensorsOK: Object.values(fields).every(x => x.valid),
     errors: Object.entries(fields).filter(([, x]) => !x.valid).map(([key, x]) => `${METRICS[key].label}: ${x.reason.toLowerCase()}`),
