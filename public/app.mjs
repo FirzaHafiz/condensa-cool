@@ -204,12 +204,12 @@ function render(){
   $('pump-description').textContent=pending?'Perintah dikirim ke ESP32. Status diperbarui setelah telemetri berikutnya.':stopped?'Pompa tidak menyala otomatis sampai diaktifkan kembali.':!known?'Status pompa belum ada atau sudah terlambat.':source==='demo'?'Status keluaran pada simulasi.':'Status keluaran yang dilaporkan ESP32.';
   $('pump-orb').className='pump-orb '+(!known?'unknown':on?'on':'');
   $('pump-mode').textContent=pending?'Menunggu':stopped?'Manual (stop)':view.modeValid?(view.mode==='AUTO'?'Otomatis':'Manual'):'Belum tersedia';
-  const pumpControl=$('pump-toggle'),canControl=source==='live'&&status.configured&&status.authenticated;
+  const pumpControl=$('pump-toggle'),canControl=source==='live'&&status.configured&&status.authenticated,waiting=!view.operatorStopValid;
   pumpControl.hidden=!canControl;
   if(canControl){
-    pumpControl.textContent=pumpBusy||pending?'Menunggu perangkat…':stopped?'Aktifkan otomatis':'Matikan pompa';
-    pumpControl.disabled=pumpBusy||pending;
-    pumpControl.title=stopped?'Kembalikan kontrol pompa ke mode otomatis':'Matikan pompa sampai diaktifkan kembali';
+    pumpControl.textContent=pumpBusy||pending?'Menunggu perangkat…':waiting?'Menunggu data perangkat':stopped?'Aktifkan otomatis':'Matikan pompa';
+    pumpControl.disabled=pumpBusy||pending||waiting;
+    pumpControl.title=waiting?'Kontrol manual aktif setelah ESP32 mengirim operator_stop terbaru. Periksa firmware dan koneksi perangkat.':stopped?'Kembalikan kontrol pompa ke mode otomatis':'Matikan pompa sampai diaktifkan kembali';
   }
   const flow=freshFlag('flow_fault',now);$('flow-state').textContent=flow===null?'Belum tersedia':flow?'Gangguan':'Tidak ada alarm';
   $('pump-age').textContent=ageText(frame?.fieldTimestamps?frame.fieldTimestamps.pump:frame?Date.parse(frame.timestamp):null,now);
@@ -325,6 +325,7 @@ $('logout').addEventListener('click',async()=>{
 $('pump-toggle').addEventListener('click',async()=>{
   if(source!=='live'||!status.configured){toast('Kontrol manual hanya tersedia untuk data perangkat.');return;}
   if(!status.authenticated){openLogin();return;}
+  if(!view.operatorStopValid){toast('Telemetri kontrol manual belum tersedia. Pastikan firmware baru berjalan dan perangkat online.');return;}
   if(pumpBusy||pumpPending)return;
   const enabled=view.operatorStop===true;
   pumpBusy=true;render();

@@ -93,7 +93,7 @@ async function sendPumpRpc(config,enabled,fetcher){
   if(response.status===401||response.status===403)throw new ApiError('THINGSBOARD_RPC_AUTH','ThingsBoard menolak perintah. API key/JWT perlu izin RPC untuk perangkat ini.',502);
   if(response.status===404)throw new ApiError('DEVICE_NOT_FOUND','Perangkat ThingsBoard tidak ditemukan. Periksa Device ID pada server.',502);
   if(response.status===429)throw new ApiError('THINGSBOARD_LIMIT','Batas permintaan ThingsBoard tercapai. Coba lagi sebentar.',503);
-  if(response.status===504)throw new ApiError('DEVICE_OFFLINE','Perangkat sedang offline; perintah tidak terkirim. Periksa koneksi ESP32.',503);
+  if(response.status===504)throw new ApiError('DEVICE_OFFLINE','ThingsBoard tidak menemukan sesi aktif perangkat. Perintah tidak terkirim; data dashboard mungkin berasal dari pembacaan terakhir. Periksa koneksi ESP32.',503);
   if(!response.ok)throw new ApiError('THINGSBOARD_ERROR','Perintah belum dapat dipastikan. Periksa status pompa sebelum mencoba lagi.',502);
 }
 function sampleValid(field,value){

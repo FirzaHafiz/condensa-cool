@@ -104,6 +104,7 @@ V16 mengirim level_pct="invalid" sampai jarak kosong/penuh untuk persen diukur. 
 - Gangguan jaringan tidak membuat web berpindah ke demo.
 - Mode perangkat tetap mengontrol pompa dari suhu dinding. Operator dapat menekan **Matikan pompa** untuk stop terkunci; pompa tidak menyala otomatis sampai **Aktifkan otomatis** ditekan.
 - Stop manual disimpan di NVS ESP32, jadi tetap berlaku setelah perangkat restart. Perintah dikirim sebagai RPC satu arah melalui backend dan baru dianggap berhasil setelah telemetri `operator_stop` berikutnya diterima.
+- Tombol manual hanya aktif setelah telemetri `operator_stop` terbaru diterima. Saat perangkat offline atau data sudah lama, tombol menampilkan **Menunggu data perangkat** dan tidak mengirim perintah.
 - Pengaman dan kontrol suhu tetap berjalan di ESP32. Jika perangkat offline atau API key tidak berizin RPC, web menampilkan pesan dan tidak mengklaim pompa sudah berubah.
 
 ## Riwayat dan CSV
