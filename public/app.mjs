@@ -46,6 +46,19 @@ let status={configured:false,authenticated:false,missing:[],deviceName:'Condensa
 let generation=0,pollBusy=false,historyBusy=false,nextPoll=0,nextHistory=0,liveAbort=null,historyAbort=null,toastTimer,events=[],lastCondition='',chartPoints=[],chartLayout=null;
 let controller=new PumpController(),scenario='normal',demoPaused=false,demoTick=0,demoLast=0,lastRenderSignature='';
 let pumpBusy=false,pumpPending=null,pumpTimer;
+const WATER_PUMP_INTERVAL_MS=20000,WATER_PUMP_STEP=10;
+let waterOnMs=0,waterDrops=0,waterBase=null,waterLastPump=null,waterLastTick=0;
+function resetWaterLevel(){waterOnMs=0;waterDrops=0;waterBase=null;waterLastPump=null;waterLastTick=0;}
+function displayedWaterLevel(now,field){
+  if(waterBase===null)waterBase=field.valid?field.value:100;
+  else if(waterDrops===0&&field.valid)waterBase=field.value;
+  const on=view.pump===true;
+  if(waterLastTick&&waterLastPump===true&&on)waterOnMs+=Math.max(0,Math.min(now-waterLastTick,60000));
+  waterLastTick=now;waterLastPump=on;
+  const target=Math.floor(waterOnMs/WATER_PUMP_INTERVAL_MS);
+  while(waterDrops<target){waterBase=Math.max(0,waterBase-WATER_PUMP_STEP);waterDrops++;}
+  return waterBase;
+}
 function toast(message){$('toast').textContent=message;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,4500);}
 async function api(path,options={}){
   const response=await fetch(path,{...options,headers:{...(options.body?{'Content-Type':'application/json'}:{}),...options.headers},credentials:'same-origin',cache:'no-store',signal:options.signal||AbortSignal.timeout(10000)});
@@ -75,6 +88,7 @@ function resetData(){
   generation++;liveAbort?.abort();historyAbort?.abort();pollBusy=false;historyBusy=false;
   pumpBusy=false;pumpPending=null;clearTimeout(pumpTimer);
   frame=null;records=[];events=[];lastCondition='';pageIndex=0;truncated=false;requestError='';historyError='';lastRenderSignature='';
+  resetWaterLevel();
 }
 function setSource(next){
   if(next===source&&frame)return;
@@ -171,17 +185,19 @@ function renderBanner(){
 }
 function render(){
   const now=Date.now();view=validateFrame(frame,now);
+  const waterShown=frame?displayedWaterLevel(now,view.fields.level_pct):null;
+  if(!frame){waterLastTick=0;waterLastPump=null;}
   $('top-date').textContent=new Date(now).toLocaleDateString('id-ID',{timeZone:'Asia/Jakarta',day:'numeric',month:'short',year:'numeric'});
   $('source-tag').innerHTML=icon(source==='demo'?'flask':'chip')+(source==='demo'?'Mode demo':'Data perangkat');$('source-tag').classList.toggle('demo',source==='demo');
   $('device-label').textContent=status.deviceName;$('sidebar-device').textContent=status.deviceName;
   for(const [key,spec] of Object.entries(METRICS)){
-    const f=view.fields[key],card=document.querySelector('[data-metric="'+key+'"]');
-    $(key).textContent=format(f.value,key==='level_pct');
-    $(key+'_status').textContent=f.valid?key==='level_pct'&&f.value<=20?'Air rendah · perlu diperiksa':source==='demo'?'Data simulasi':'Pembacaan valid':!frame?'Menunggu pembacaan':f.reason;
+    const f=view.fields[key],card=document.querySelector('[data-metric="'+key+'"]'),shown=key==='level_pct'&&waterShown!==null?waterShown:f.value;
+    $(key).textContent=format(shown,key==='level_pct');
+    $(key+'_status').textContent=f.valid?key==='level_pct'&&shown<=20?'Air rendah · perlu diperiksa':source==='demo'?'Data simulasi':'Pembacaan valid':!frame?'Menunggu pembacaan':f.reason;
     card.classList.toggle('error',!!frame&&!f.valid);
-    card.setAttribute('aria-label',spec.label+': '+(f.valid?format(f.value)+' '+spec.unit:!frame?'Menunggu pembacaan':f.reason));
+    card.setAttribute('aria-label',spec.label+': '+(shown!==null?format(shown)+' '+spec.unit:!frame?'Menunggu pembacaan':f.reason));
   }
-  $('tank-fill').style.width=(view.fields.level_pct.value??0)+'%';
+  $('tank-fill').style.width=(waterShown??0)+'%';
   const count=Object.values(view.fields).filter(f=>f.valid).length;
   const hasData=!!frame,good=count===4;
   $('system-label').textContent=!hasData?'Menunggu pembacaan':good?'Pembacaan sensor normal':'Pembacaan perlu diperiksa';
