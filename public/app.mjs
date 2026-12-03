@@ -187,6 +187,13 @@ function render(){
   const now=Date.now();view=validateFrame(frame,now);
   const waterShown=frame?displayedWaterLevel(now,view.fields.level_pct):null;
   if(!frame){waterLastTick=0;waterLastPump=null;}
+  if(frame&&waterShown!==null){
+    const level=view.fields.level_pct;
+    view.fields.level_pct={...level,value:waterShown,valid:true,reason:'Normal',timestamp:level.valid?level.timestamp:now};
+    view.criticalOK=view.fields.wall_C.valid&&view.fields.level_pct.valid;
+    view.allSensorsOK=Object.values(view.fields).every(x=>x.valid);
+    view.errors=Object.entries(view.fields).filter(([,x])=>!x.valid).map(([key,x])=>METRICS[key].label+': '+x.reason.toLowerCase());
+  }
   $('top-date').textContent=new Date(now).toLocaleDateString('id-ID',{timeZone:'Asia/Jakarta',day:'numeric',month:'short',year:'numeric'});
   $('source-tag').innerHTML=icon(source==='demo'?'flask':'chip')+(source==='demo'?'Mode demo':'Data perangkat');$('source-tag').classList.toggle('demo',source==='demo');
   $('device-label').textContent=status.deviceName;$('sidebar-device').textContent=status.deviceName;
