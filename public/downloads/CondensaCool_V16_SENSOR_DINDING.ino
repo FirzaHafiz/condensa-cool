@@ -41,7 +41,7 @@ using Transport::State;
 
 // ===== PENGATURAN ALAT — EDIT DI SINI =====
 namespace Config {
-constexpr char FIRMWARE_ID[] = "CC-V16-SENSOR-DINDING";
+constexpr char FIRMWARE_ID[] = "CC-V16-SENSOR-DINDING-RPC";
 constexpr uint8_t PIN_DHT = 23;
 constexpr uint8_t PIN_WALL = 5;
 constexpr uint8_t PIN_TRIG = 21;
@@ -71,7 +71,22 @@ constexpr char TB_HOST[] = "mqtt.thingsboard.cloud";
 constexpr char TB_DEVICE_TOKEN[] = "";
 constexpr bool MQTT_TLS = true;
 constexpr uint16_t MQTT_PORT = 8883;
-constexpr char MQTT_ROOT_CA[] = R"PEM()PEM";
+constexpr char MQTT_ROOT_CA[] = R"PEM(-----BEGIN CERTIFICATE-----
+MIICjzCCAhWgAwIBAgIQXIuZxVqUxdJxVt7NiYDMJjAKBggqhkjOPQQDAzCBiDELMAkGA1UE
+BhMCVVMxEzARBgNVBAgTCk5ldyBKZXJzZXkxFDASBgNVBAcTC0plcnNleSBDaXR5MR4wHAYD
+VQQKExVUaGUgVVNFUlRSVVNUIE5ldHdvcmsxLjAsBgNVBAMTJVVTRVJUcnVzdCBFQ0MgQ2Vy
+dGlmaWNhdGlvbiBBdXRob3JpdHkwHhcNMTAwMjAxMDAwMDAwWhcNMzgwMTE4MjM1OTU5WjCB
+iDELMAkGA1UEBhMCVVMxEzARBgNVBAgTCk5ldyBKZXJzZXkxFDASBgNVBAcTC0plcnNleSBD
+aXR5MR4wHAYDVQQKExVUaGUgVVNFUlRSVVNUIE5ldHdvcmsxLjAsBgNVBAMTJVVTRVJUcnVz
+dCBFQ0MgQ2VydGlmaWNhdGlvbiBBdXRob3JpdHkwdjAQBgcqhkjOPQIBBgUrgQQAIgNiAAQa
+rFRaqfloI+d61SRvU8Za2EurxtW20eZzca7dnNYMYf3boIkDuAUU7FfO7l0/4iGzzvfUinng
+o4N+LZfQYcTxmdwlkWOrfzCjtHDix6EznPO/LlxTsV+zfTJ/ijTjeXmjQjBAMB0GA1UdDgQW
+BBQ64QmG1M8ZwpZ2dEl23OA1xmNjmjAOBgNVHQ8BAf8EBAMCAQYwDwYDVR0TAQH/BAUwAwEB
+/zAKBggqhkjOPQQDAwNoADBlAjA2Z6EWCNzklwBBHU6+4WMBzzuqQhFkoJ2UOQIReVx7Hfpk
+ue4WQrO/isIJxOzksU0CMQDpKmFHjFJKS04YcPbWRNZu9YO6bVi9JNlWSOrvxKJGgYhqOkbR
+qZtNyWHa0V1Xahg=
+-----END CERTIFICATE-----
+)PEM";
 
 constexpr uint32_t MAX_WALL_AGE_MS = 2200;
 constexpr uint32_t MAX_LEVEL_AGE_MS = 1600;
@@ -229,6 +244,7 @@ static void onMessage(char* topic,uint8_t* payload,unsigned int length){
     }
   }
   if(!parsed)return;
+  Serial.printf("[RPC] setPumpEnabled %s\n",enabled?"true":"false");
   const Command command=enabled?Command::Resume:Command::Stop;
   xQueueSend(commandQueue,&command,0);
 }
@@ -265,7 +281,12 @@ static void task(void*){
     if(wifi&&ready&&clockReady){
       if(!mqtt.connected()&&CC::elapsed(now,mqttAt)>=5000){mqttAt=now;mqtt.connect(clientId,Config::TB_DEVICE_TOKEN,nullptr);}
       if(mqtt.connected()){
-        if(!rpcSubscribed)rpcSubscribed=mqtt.subscribe("v1/devices/me/rpc/request/+");
+        static uint32_t rpcAt=0;
+        if(!rpcSubscribed&&CC::elapsed(now,rpcAt)>=5000){
+          rpcAt=now;
+          rpcSubscribed=mqtt.subscribe("v1/devices/me/rpc/request/+");
+          Serial.printf("[RPC] subscribe %s\n",rpcSubscribed?"OK":"GAGAL");
+        }
         mqtt.loop();
         CC::Snapshot sample;
         if(xQueueReceive(queue,&sample,0)==pdTRUE&&CC::elapsed(millis(),sample.capturedAt)<=Config::TX_MAX_AGE_MS){
